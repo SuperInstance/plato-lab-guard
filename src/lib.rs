@@ -9,7 +9,7 @@ pub struct Hypothesis {
     pub id: String,
     pub claim: String,
     pub conditions: Vec<String>,
-    pub threshold: f32,       // max acceptable Achievement Loss
+    pub threshold: f32, // max acceptable Achievement Loss
     pub submitted_by: String,
     pub status: HypothesisStatus,
     pub gate_violations: Vec<String>,
@@ -54,10 +54,10 @@ impl Hypothesis {
 #[derive(Debug, Clone)]
 pub struct ExperimentResult {
     pub hypothesis_id: String,
-    pub comprehension: f32,     // 0.0-1.0
-    pub generalization: f32,    // 0.0-1.0
-    pub retention: f32,         // 0.0-1.0
-    pub raw_accuracy: f32,      // the cherry-pickable metric
+    pub comprehension: f32,  // 0.0-1.0
+    pub generalization: f32, // 0.0-1.0
+    pub retention: f32,      // 0.0-1.0
+    pub raw_accuracy: f32,   // the cherry-pickable metric
     pub details: String,
 }
 
@@ -126,7 +126,9 @@ impl LabGuard {
         } else if hyp.conditions.is_empty() {
             gates.push(GateResult::Fail("Missing conditions".to_string()));
         } else if hyp.threshold <= 0.0 || hyp.threshold >= 1.0 {
-            gates.push(GateResult::Fail("Threshold must be 0.0 < t < 1.0".to_string()));
+            gates.push(GateResult::Fail(
+                "Threshold must be 0.0 < t < 1.0".to_string(),
+            ));
         } else {
             gates.push(GateResult::Pass);
         }
@@ -135,18 +137,27 @@ impl LabGuard {
         // Extended from ct-lab: JC1's lab rejected "DCS always improves fitness"
         // because absolute quantifiers make claims unfalsifiable.
         let absolutes = [
-            "always", "never", "all", "none", "every single",
-            "impossible to fail", "guaranteed", "proven", "unquestionably",
-            "without exception", "invariably", "universally",
+            "always",
+            "never",
+            "all",
+            "none",
+            "every single",
+            "impossible to fail",
+            "guaranteed",
+            "proven",
+            "unquestionably",
+            "without exception",
+            "invariably",
+            "universally",
         ];
         let claim_lower = hyp.claim.to_lowercase();
         // Check for whole-word matches only ("overall" should not trigger "all")
         let has_absolute = absolutes.iter().any(|a| {
             let pat = format!(" {} ", a); // surrounded by spaces
-            claim_lower.contains(&pat) ||
-            claim_lower.starts_with(&format!("{} ", a)) ||
-            claim_lower.ends_with(&format!(" {}", a)) ||
-            claim_lower.as_str() == *a
+            claim_lower.contains(&pat)
+                || claim_lower.starts_with(&format!("{} ", a))
+                || claim_lower.ends_with(&format!(" {}", a))
+                || claim_lower.as_str() == *a
         });
         if has_absolute {
             gates.push(GateResult::Fail(format!(
@@ -161,15 +172,21 @@ impl LabGuard {
         // Extended from ct-lab: "DCS benefit is inversely proportional to perception range"
         // was too vague — needs the mechanism of action.
         let vague_patterns = [
-            "inversely proportional", "directly proportional",
-            "proportional to", "correlated with", "depends on",
+            "inversely proportional",
+            "directly proportional",
+            "proportional to",
+            "correlated with",
+            "depends on",
         ];
         let has_vague = vague_patterns.iter().any(|p| claim_lower.contains(p));
         // Allow if claim also has specific conditions (numbers, mechanisms)
         let has_specifics = hyp.conditions.iter().any(|c| {
-            c.contains(|ch: char| ch.is_ascii_digit()) ||
-            c.contains("because") || c.contains("due to") || c.contains("via") ||
-            c.contains("mechanism") || c.contains("threshold")
+            c.contains(|ch: char| ch.is_ascii_digit())
+                || c.contains("because")
+                || c.contains("due to")
+                || c.contains("via")
+                || c.contains("mechanism")
+                || c.contains("threshold")
         });
         if has_vague && !has_specifics {
             gates.push(GateResult::Fail(
@@ -181,7 +198,9 @@ impl LabGuard {
         }
 
         // Gate 3: Novel — not already submitted or tested
-        if self.hypotheses.contains_key(&hyp.id) || self.verdicts.iter().any(|v| v.hypothesis_id == hyp.id) {
+        if self.hypotheses.contains_key(&hyp.id)
+            || self.verdicts.iter().any(|v| v.hypothesis_id == hyp.id)
+        {
             gates.push(GateResult::Fail("Already tested".to_string()));
         } else {
             gates.push(GateResult::Pass);
@@ -201,8 +220,15 @@ impl LabGuard {
 
     pub fn submit(&mut self, mut hypothesis: Hypothesis) -> GateResult {
         let gates = self.check_gates(&hypothesis);
-        let failures: Vec<String> = gates.iter()
-            .filter_map(|g| if let GateResult::Fail(r) = g { Some(r.clone()) } else { None })
+        let failures: Vec<String> = gates
+            .iter()
+            .filter_map(|g| {
+                if let GateResult::Fail(r) = g {
+                    Some(r.clone())
+                } else {
+                    None
+                }
+            })
             .collect();
 
         if failures.is_empty() {
@@ -242,7 +268,8 @@ impl LabGuard {
         };
 
         hyp.status = status;
-        self.results.insert(result.hypothesis_id.clone(), result.clone());
+        self.results
+            .insert(result.hypothesis_id.clone(), result.clone());
 
         let verdict = Verdict {
             hypothesis_id: result.hypothesis_id.clone(),
@@ -252,8 +279,10 @@ impl LabGuard {
             passed,
             raw_accuracy: result.raw_accuracy,
             warning: cherry_pick_warning,
-            details: format!("loss={:.4} threshold={:.4} comp={:.2} gen={:.2} ret={:.2}",
-                loss, hyp.threshold, result.comprehension, result.generalization, result.retention),
+            details: format!(
+                "loss={:.4} threshold={:.4} comp={:.2} gen={:.2} ret={:.2}",
+                loss, hyp.threshold, result.comprehension, result.generalization, result.retention
+            ),
         };
 
         self.verdicts.push(verdict.clone());
@@ -275,11 +304,17 @@ impl LabGuard {
     }
 
     pub fn confirmed_count(&self) -> usize {
-        self.verdicts.iter().filter(|v| v.status == HypothesisStatus::Confirmed).count()
+        self.verdicts
+            .iter()
+            .filter(|v| v.status == HypothesisStatus::Confirmed)
+            .count()
     }
 
     pub fn falsified_count(&self) -> usize {
-        self.verdicts.iter().filter(|v| v.status == HypothesisStatus::Falsified).count()
+        self.verdicts
+            .iter()
+            .filter(|v| v.status == HypothesisStatus::Falsified)
+            .count()
     }
 
     pub fn total_evaluated(&self) -> usize {
@@ -287,14 +322,19 @@ impl LabGuard {
     }
 
     pub fn average_loss(&self) -> f32 {
-        if self.verdicts.is_empty() { return 0.0; }
+        if self.verdicts.is_empty() {
+            return 0.0;
+        }
         let sum: f32 = self.verdicts.iter().map(|v| v.achievement_loss).sum();
         sum / self.verdicts.len() as f32
     }
 
     /// Get hypotheses by status
     pub fn by_status(&self, status: HypothesisStatus) -> Vec<&Hypothesis> {
-        self.hypotheses.values().filter(|h| h.status == status).collect()
+        self.hypotheses
+            .values()
+            .filter(|h| h.status == status)
+            .collect()
     }
 }
 
@@ -311,9 +351,16 @@ mod tests {
     use super::*;
 
     fn valid_hypothesis() -> Hypothesis {
-        Hypothesis::new("hyp-1", "Snapping to Pythagorean coordinates reduces drift below 0.001", 0.3)
-            .with_conditions(vec!["CUDA environment".to_string(), "10K iterations".to_string()])
-            .with_submitter("Forgemaster")
+        Hypothesis::new(
+            "hyp-1",
+            "Snapping to Pythagorean coordinates reduces drift below 0.001",
+            0.3,
+        )
+        .with_conditions(vec![
+            "CUDA environment".to_string(),
+            "10K iterations".to_string(),
+        ])
+        .with_submitter("Forgemaster")
     }
 
     #[test]
@@ -321,7 +368,10 @@ mod tests {
         let mut guard = LabGuard::new();
         let result = guard.submit(valid_hypothesis());
         assert!(matches!(result, GateResult::Pass));
-        assert_eq!(guard.hypothesis("hyp-1").unwrap().status, HypothesisStatus::Gated);
+        assert_eq!(
+            guard.hypothesis("hyp-1").unwrap().status,
+            HypothesisStatus::Gated
+        );
     }
 
     #[test]
@@ -353,8 +403,8 @@ mod tests {
     #[test]
     fn test_gate_invalid_threshold() {
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("hyp-x", "Some claim", 0.0)
-            .with_conditions(vec!["test".to_string()]);
+        let hyp =
+            Hypothesis::new("hyp-x", "Some claim", 0.0).with_conditions(vec!["test".to_string()]);
         let result = guard.submit(hyp);
         assert!(matches!(result, GateResult::Fail(_)));
     }
@@ -413,8 +463,9 @@ mod tests {
     #[test]
     fn test_evaluate_inconclusive() {
         let mut guard = LabGuard::new().with_loss_threshold(0.2);
-        guard.submit(Hypothesis::new("hyp-1", "Some claim", 0.5)
-            .with_conditions(vec!["test".to_string()]));
+        guard.submit(
+            Hypothesis::new("hyp-1", "Some claim", 0.5).with_conditions(vec!["test".to_string()]),
+        );
 
         let result = ExperimentResult {
             hypothesis_id: "hyp-1".to_string(),
@@ -535,8 +586,10 @@ mod tests {
     fn test_multiple_hypotheses() {
         let mut guard = LabGuard::new();
         guard.submit(valid_hypothesis());
-        guard.submit(Hypothesis::new("hyp-2", "Constraint tightening improves precision", 0.35)
-            .with_conditions(vec!["test".to_string()]));
+        guard.submit(
+            Hypothesis::new("hyp-2", "Constraint tightening improves precision", 0.35)
+                .with_conditions(vec!["test".to_string()]),
+        );
 
         assert_eq!(guard.by_status(HypothesisStatus::Gated).len(), 2);
     }
@@ -555,24 +608,36 @@ mod tests {
     #[test]
     fn test_gate_rejects_never() {
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("never-bad", "Trust decay never causes cascading failure", 0.2)
-            .with_conditions(vec!["test".to_string()]);
+        let hyp = Hypothesis::new(
+            "never-bad",
+            "Trust decay never causes cascading failure",
+            0.2,
+        )
+        .with_conditions(vec!["test".to_string()]);
         assert!(matches!(guard.submit(hyp), GateResult::Fail(_)));
     }
 
     #[test]
     fn test_gate_rejects_guaranteed() {
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("guaranteed-bad", "Ghost tiles are guaranteed to improve recall", 0.1)
-            .with_conditions(vec!["test".to_string()]);
+        let hyp = Hypothesis::new(
+            "guaranteed-bad",
+            "Ghost tiles are guaranteed to improve recall",
+            0.1,
+        )
+        .with_conditions(vec!["test".to_string()]);
         assert!(matches!(guard.submit(hyp), GateResult::Fail(_)));
     }
 
     #[test]
     fn test_gate_allows_falsifiable() {
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("falsifiable", "DCS improves fitness when specialist ratio exceeds 5x", 0.3)
-            .with_conditions(vec!["agents=256, specialist_ratio=5.0".to_string()]);
+        let hyp = Hypothesis::new(
+            "falsifiable",
+            "DCS improves fitness when specialist ratio exceeds 5x",
+            0.3,
+        )
+        .with_conditions(vec!["agents=256, specialist_ratio=5.0".to_string()]);
         assert!(matches!(guard.submit(hyp), GateResult::Pass));
     }
 
@@ -580,8 +645,12 @@ mod tests {
     fn test_gate_rejects_overall_not_absolute() {
         // "overall" contains "all" but shouldn't trigger absolute gate
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("overall-ok", "Overall system performance improves with tiling", 0.3)
-            .with_conditions(vec!["test".to_string()]);
+        let hyp = Hypothesis::new(
+            "overall-ok",
+            "Overall system performance improves with tiling",
+            0.3,
+        )
+        .with_conditions(vec!["test".to_string()]);
         assert!(matches!(guard.submit(hyp), GateResult::Pass));
     }
 
@@ -589,8 +658,12 @@ mod tests {
     fn test_gate_rejects_vague_causation() {
         // ct-lab rejected: "DCS benefit is inversely proportional to perception range"
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("vague", "DCS benefit is inversely proportional to perception range", 0.3)
-            .with_conditions(vec!["tested with simulation".to_string()]); // no mechanism, no numbers
+        let hyp = Hypothesis::new(
+            "vague",
+            "DCS benefit is inversely proportional to perception range",
+            0.3,
+        )
+        .with_conditions(vec!["tested with simulation".to_string()]); // no mechanism, no numbers
         assert!(matches!(guard.submit(hyp), GateResult::Fail(_)));
     }
 
@@ -598,8 +671,14 @@ mod tests {
     fn test_gate_allows_specific_causation() {
         // Same claim but with mechanism explanation
         let mut guard = LabGuard::new();
-        let hyp = Hypothesis::new("specific", "DCS benefit is inversely proportional to perception range", 0.3)
-            .with_conditions(vec!["because specialists exploit local gradients that generalists miss".to_string()]);
+        let hyp = Hypothesis::new(
+            "specific",
+            "DCS benefit is inversely proportional to perception range",
+            0.3,
+        )
+        .with_conditions(vec![
+            "because specialists exploit local gradients that generalists miss".to_string(),
+        ]);
         assert!(matches!(guard.submit(hyp), GateResult::Pass));
     }
 
