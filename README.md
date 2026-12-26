@@ -1,12 +1,14 @@
 # plato-lab-guard
 
-Unfakeable constraint lab — Achievement Loss scoring prevents cherry-picked results.
+A constraint lab: register a hypothesis, then score one experiment by Achievement Loss.
 
 ## What This Does
 
 Every hypothesis in the constraint theory lab runs through experiments. Results are scored by **Achievement Loss** — did the agent actually *learn*, or just memorize? Only hypotheses that pass the Achievement Loss threshold get marked "confirmed."
 
-This makes the lab unfakeable. You can't game the system by cherry-picking favorable results.
+A registered hypothesis keeps its threshold, and gets one verdict. That stops retrying until a run passes, inside one `LabGuard`.
+
+It does not make the lab unfakeable. You supply the three scores yourself and the crate cannot check how they were measured. Records are kept in memory only.
 
 ## Achievement Loss
 
@@ -26,7 +28,8 @@ Low loss = real learning. High loss = memorization or noise.
 use plato_lab_guard::{LabGuard, Hypothesis, ExperimentResult};
 
 let mut guard = LabGuard::new();
-let hyp = Hypothesis::new("snap-precision", "Snapping to Pythagorean coordinates produces zero drift", 0.01);
+let hyp = Hypothesis::new("snap-precision", "Snapping to Pythagorean coordinates lowers drift", 0.4)
+    .with_conditions(vec!["10K iterations".to_string()]);
 guard.submit(hyp);
 
 let result = ExperimentResult {
@@ -35,6 +38,7 @@ let result = ExperimentResult {
     generalization: 0.88,
     retention: 0.85,
     raw_accuracy: 0.99, // cherry-picked metric
+    details: String::new(),
 };
 
 let verdict = guard.evaluate(&result);
@@ -48,8 +52,24 @@ let verdict = guard.evaluate(&result);
 Every hypothesis passes through four gates before evaluation:
 1. **Well-formed** — claim + conditions + threshold required
 2. **Falsifiable** — no absolute words (always/never/all)
-3. **Novel** — not already tested
+3. **Novel** — the id has not passed the gates before (a rejected one can be fixed and sent again)
 4. **Bounded** — positive numeric threshold
+
+The falsifiable gate only looks for a short list of words.
+
+`evaluate` returns `None` for an unknown or rejected id, a second run, or a score outside 0.0 to 1.0.
+
+## Install
+
+```bash
+cargo add plato-lab-guard
+```
+
+The newest version number: see crates.io.
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Integration
 

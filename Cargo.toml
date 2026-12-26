@@ -1,5 +1,7 @@
 [package]
 name = "plato-lab-guard"
-version = "0.1.0"
+version = "0.3.0"
+license = "MIT"
+repository = "https://github.com/SuperInstance/plato-lab-guard"
 edition = "2021"
-description = "Unfakeable constraint lab — Achievement Loss scoring for hypothesis validation"
+description = "Register hypotheses, then score one experiment each by Achievement Loss"
