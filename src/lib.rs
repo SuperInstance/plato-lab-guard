@@ -1,4 +1,4 @@
-//! plato-lab-guard — Unfakeable constraint lab with Achievement Loss scoring
+//! plato-lab-guard — register hypotheses, then score one experiment each by Achievement Loss
 
 use std::collections::HashMap;
 
@@ -62,8 +62,19 @@ pub struct ExperimentResult {
 }
 
 impl ExperimentResult {
-    /// Calculate Achievement Loss
+    /// Calculate Achievement Loss.
+    ///
+    /// NaN when a score or `raw_accuracy` is not a number from 0.0 to 1.0.
     pub fn achievement_loss(&self) -> f32 {
+        let scores = [
+            self.comprehension,
+            self.generalization,
+            self.retention,
+            self.raw_accuracy,
+        ];
+        if !scores.iter().all(|v| (0.0..=1.0).contains(v)) {
+            return f32::NAN;
+        }
         let product = self.comprehension * self.generalization * self.retention;
         1.0 - product
     }
@@ -121,11 +132,12 @@ impl LabGuard {
         let mut gates = Vec::new();
 
         // Gate 1: Well-formed — must have claim, conditions, positive threshold
-        if hyp.claim.is_empty() {
+        let threshold_ok = hyp.threshold > 0.0 && hyp.threshold < 1.0;
+        if hyp.claim.trim().is_empty() {
             gates.push(GateResult::Fail("Missing claim".to_string()));
-        } else if hyp.conditions.is_empty() {
+        } else if hyp.conditions.iter().all(|c| c.trim().is_empty()) {
             gates.push(GateResult::Fail("Missing conditions".to_string()));
-        } else if hyp.threshold <= 0.0 || hyp.threshold >= 1.0 {
+        } else if !threshold_ok {
             gates.push(GateResult::Fail(
                 "Threshold must be 0.0 < t < 1.0".to_string(),
             ));
@@ -151,14 +163,14 @@ impl LabGuard {
             "universally",
         ];
         let claim_lower = hyp.claim.to_lowercase();
-        // Check for whole-word matches only ("overall" should not trigger "all")
-        let has_absolute = absolutes.iter().any(|a| {
-            let pat = format!(" {} ", a); // surrounded by spaces
-            claim_lower.contains(&pat)
-                || claim_lower.starts_with(&format!("{} ", a))
-                || claim_lower.ends_with(&format!(" {}", a))
-                || claim_lower.as_str() == *a
-        });
+        // Whole words only: "overall" does not contain the word "all".
+        let words = claim_lower
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let padded = format!(" {words} ");
+        let has_absolute = absolutes.iter().any(|a| padded.contains(&format!(" {a} ")));
         if has_absolute {
             gates.push(GateResult::Fail(format!(
                 "Absolute quantifier detected — claims must be falsifiable under specific conditions. Check for: {:?}",
@@ -197,23 +209,28 @@ impl LabGuard {
             gates.push(GateResult::Pass);
         }
 
-        // Gate 3: Novel — not already submitted or tested
-        if self.hypotheses.contains_key(&hyp.id)
-            || self.verdicts.iter().any(|v| v.hypothesis_id == hyp.id)
-        {
+        // Gate 3: Novel. An id that passed the gates before is taken. A rejected
+        // one may be fixed and sent again.
+        if self.is_registered(&hyp.id) {
             gates.push(GateResult::Fail("Already tested".to_string()));
         } else {
             gates.push(GateResult::Pass);
         }
 
         // Gate 4: Bounded — threshold is a positive number
-        if hyp.threshold <= 0.0 {
+        if hyp.threshold.is_nan() || hyp.threshold <= 0.0 {
             gates.push(GateResult::Fail("Threshold must be positive".to_string()));
         } else {
             gates.push(GateResult::Pass);
         }
 
         gates
+    }
+
+    fn is_registered(&self, id: &str) -> bool {
+        self.hypotheses
+            .get(id)
+            .is_some_and(|h| h.status != HypothesisStatus::Pending)
     }
 
     // ── Operations ──
@@ -237,18 +254,26 @@ impl LabGuard {
             self.hypotheses.insert(hypothesis.id.clone(), hypothesis);
             GateResult::Pass
         } else {
-            hypothesis.gate_violations = failures.clone();
-            hypothesis.status = HypothesisStatus::Pending;
-            self.hypotheses.insert(hypothesis.id.clone(), hypothesis);
+            // Keep the record of an accepted hypothesis as it is.
+            if !self.is_registered(&hypothesis.id) {
+                hypothesis.gate_violations = failures.clone();
+                hypothesis.status = HypothesisStatus::Pending;
+                self.hypotheses.insert(hypothesis.id.clone(), hypothesis);
+            }
             GateResult::Fail(failures.join("; "))
         }
     }
 
+    /// Judge the one experiment of a registered hypothesis.
+    ///
+    /// `None`, and nothing changes, when the id is unknown, was rejected by
+    /// the gates, already has a verdict, or a score is outside 0.0 to 1.0.
     pub fn evaluate(&mut self, result: &ExperimentResult) -> Option<Verdict> {
         let hyp = self.hypotheses.get_mut(&result.hypothesis_id)?;
-        hyp.status = HypothesisStatus::Testing;
-
         let loss = result.achievement_loss();
+        if hyp.status != HypothesisStatus::Gated || loss.is_nan() {
+            return None;
+        }
         let passed = loss <= hyp.threshold;
 
         // Detect cherry-picking: high raw_accuracy but high loss
@@ -321,9 +346,10 @@ impl LabGuard {
         self.verdicts.len()
     }
 
+    /// NaN when nothing has been evaluated.
     pub fn average_loss(&self) -> f32 {
         if self.verdicts.is_empty() {
-            return 0.0;
+            return f32::NAN;
         }
         let sum: f32 = self.verdicts.iter().map(|v| v.achievement_loss).sum();
         sum / self.verdicts.len() as f32
