@@ -1,5 +1,6 @@
 //! plato-lab-guard — register hypotheses, then score one experiment each by Achievement Loss
 
+#![forbid(unsafe_code)]
 use std::collections::HashMap;
 
 // ── Hypothesis ───────────────────────────────────────────
